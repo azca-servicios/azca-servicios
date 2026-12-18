@@ -1,7 +1,7 @@
 {
   "name": "Azca Servicios",
   "short_name": "Azca Servicios",
-  "start_url": "/",
+  "start_url": "/azca-servicios",
   "display": "standalone",
   "background_color": "#0b0e14",
   "theme_color": "#0b0e14",
