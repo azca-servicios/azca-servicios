@@ -1,0 +1,1223 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Azca Servicios - Historial Digital</title>
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0b0e14">
+    <link rel="manifest" href="manifest.json">
+    <script>
+        [
+            ['https:/', 'cdn.' + 'tailwindcss.com'].join('/'),
+            ['https:/', 'cdn.jsdelivr.net', 'npm', '@supabase', 'supabase-js@2'].join('/'),
+            ['https:/', 'cdnjs.' + 'cloudflare.com', 'ajax', 'libs', 'qrcodejs', '1.0.0', 'qrcode.min.js'].join('/'),
+            ['https:/', 'unpkg.com', 'lucide@latest'].join('/')
+        ].forEach(u => document.write('<script src="' + u + '"><\/script>'));
+    </script>
+    <script src="config.js"></script>
+    <style>
+        body { font-family: system-ui, -apple-system, sans-serif; background-color: #f3f4f6; }
+        .tab-active { border-bottom: 3px solid var(--brand-color, #dc2626); color: var(--brand-color, #dc2626); font-weight: 700; }
+        .filter-check:checked + label { background-color: #eff6ff; border-color: #2563eb; color: #1d4ed8; font-weight: 600; }
+        .filter-check:checked + label .check-icon { display: inline-block; }
+        .pub-tab-active { background-color: rgba(239, 68, 68, 0.18); color: #ffffff; border: 1px solid rgba(239, 68, 68, 0.45); }
+        @media print {
+            body * { visibility: hidden !important; }
+            #printableStickerArea, #printableStickerArea * { visibility: visible !important; }
+            #printableStickerArea { position: fixed !important; left: 0 !important; top: 0 !important; width: 60mm !important; height: 80mm !important; border: none !important; box-shadow: none !important; margin: 0 !important; padding: 3mm !important; background: white !important; }
+        }
+    </style>
+</head>
+<body class="text-slate-800 pb-24">
+
+    <div id="loadingScreen" class="fixed inset-0 bg-slate-950 z-50 flex flex-col items-center justify-center text-white">
+        <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-red-500 mb-3"></div>
+        <p class="text-sm font-medium text-slate-300">Cargando ficha digital...</p>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA PÚBLICA DEL CLIENTE (ESTILO OSCURO PREMIUM CON LÍNEA DE TIEMPO) -->
+    <!-- ===================================================================== -->
+    <div id="publicClientScreen" class="hidden max-w-md mx-auto bg-[#0b0e14] text-slate-100 min-h-screen shadow-2xl pb-32 relative">
+        <div class="bg-[#121620] px-4 py-3.5 flex items-center justify-between border-b border-slate-800/80 sticky top-0 z-20">
+            <div class="flex items-center gap-3">
+                <img src="logo.jpg" onerror="this.style.display='none'" alt="Logo" class="h-11 w-11 rounded-xl object-contain bg-white p-1 shrink-0 shadow">
+                <div>
+                    <h1 id="pubWorkshopName" class="font-extrabold text-base text-white leading-tight">Azca Servicios</h1>
+                    <p class="text-[11px] text-slate-400">Historial Digital Certificado</p>
+                </div>
+            </div>
+            <span class="text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-red-500/20 text-red-400 border border-red-500/30">Verificado</span>
+        </div>
+
+        <div class="relative w-full h-60 bg-slate-900 overflow-hidden">
+            <img id="pubVehiclePhoto" src="" alt="Vehículo" class="w-full h-full object-cover hidden">
+            <div id="pubNoPhotoBanner" class="w-full h-full flex flex-col items-center justify-center bg-gradient-to-br from-slate-800 to-slate-950 text-slate-600">
+                <i data-lucide="car" class="w-16 h-16 opacity-30"></i>
+            </div>
+            <div class="absolute inset-0 bg-gradient-to-t from-[#0b0e14] via-[#0b0e14]/45 to-transparent"></div>
+            <div class="absolute bottom-3 left-4 right-4">
+                <p id="pubPlate" class="text-3xl font-black tracking-wider text-white drop-shadow font-mono uppercase"></p>
+                <p id="pubModel" class="text-sm font-medium text-slate-200 mt-0.5"></p>
+            </div>
+        </div>
+
+        <div id="pubContent" class="px-4 pt-2 space-y-4">
+            <div class="bg-[#141923] border border-slate-800 rounded-2xl p-4 space-y-3 text-sm">
+                <div class="flex justify-between items-center text-slate-400 text-xs pb-2 border-b border-slate-800/80">
+                    <span>Titular: <strong id="pubOwner" class="text-slate-200"></strong></span>
+                    <span id="pubLastDateBadge" class="text-slate-400"></span>
+                </div>
+                <div class="flex justify-between items-center py-1 border-b border-slate-800/60">
+                    <span class="text-slate-400 text-xs">Kilometraje actual</span>
+                    <span id="pubCurrentKm" class="text-xl font-extrabold text-white"></span>
+                </div>
+                <div class="flex justify-between items-center py-1 border-b border-slate-800/60">
+                    <span class="text-slate-400 text-xs">Services realizados</span>
+                    <span id="pubServiceCount" class="text-base font-extrabold text-red-400"></span>
+                </div>
+                <div class="flex justify-between items-center pt-1">
+                    <span class="text-slate-400 text-xs">Estado</span>
+                    <span id="pubStatusText" class="text-sm font-bold"></span>
+                </div>
+            </div>
+
+            <div class="flex gap-2">
+                <button onclick="switchPubTab('resumen')" id="pubTabResumen" class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 pub-tab-active transition">
+                    <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i> Resumen
+                </button>
+                <button onclick="switchPubTab('historial')" id="pubTabHistorial" class="px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 text-slate-400 hover:text-white transition">
+                    <i data-lucide="history" class="w-3.5 h-3.5"></i> Historial
+                </button>
+            </div>
+
+            <!-- PESTAÑA RESUMEN -->
+            <div id="pubViewResumen" class="space-y-2.5">
+                <div class="bg-[#141923] border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6v2h-6V3zm7 3H8a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-4 11a3 3 0 0 1-3-3c0-1.66 3-5 3-5s3 3.34 3 5a3 3 0 0 1-3 3z"/></svg>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Aceite Usado</p>
+                        <p id="pubCardOil" class="text-sm font-bold text-white mt-0.5">-</p>
+                    </div>
+                </div>
+
+                <div class="bg-[#141923] border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-red-500/15 border border-red-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6 text-red-400" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10a2 2 0 0 1 2 2v2H5V5a2 2 0 0 1 2-2zm-2 5h14v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8zm4 3v6h2v-6H9zm4 0v6h2v-6h-2z"/></svg>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Filtros y Fluidos</p>
+                        <p id="pubCardFilters" class="text-sm font-bold text-white mt-0.5">-</p>
+                    </div>
+                </div>
+
+                <div class="bg-[#141923] border border-slate-800 rounded-2xl p-3.5 flex items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center shrink-0">
+                        <svg class="w-6 h-6 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><path d="M19 4h-1V2h-2v2H8V2H6v2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm0 16H5V10h14v10zm0-12H5V6h14v2z"/></svg>
+                    </div>
+                    <div>
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Próximo Service</p>
+                        <p id="pubCardNextKm" class="text-sm font-bold text-white mt-0.5">-</p>
+                    </div>
+                </div>
+
+                <div onclick="switchPubTab('historial')" class="bg-[#141923] border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between cursor-pointer hover:border-slate-700 transition">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center shrink-0">
+                            <svg class="w-6 h-6 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-6-6zm1 14H8v-2h7v2zm0-4H8v-2h7v2zm-2-5V3.5L17.5 7H13z"/></svg>
+                        </div>
+                        <div>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Historial Completo</p>
+                            <p id="pubCardHistoryCount" class="text-sm font-bold text-white mt-0.5">-</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-5 h-5 text-slate-500"></i>
+                </div>
+<!-- Resumen de Servicios Adicionales en Pestaña Resumen -->
+                <div id="pubResumenExtrasCard" class="hidden bg-[#141923] border border-slate-800 rounded-2xl p-4 space-y-2.5">
+                    <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Servicios Adicionales Realizados</p>
+                    <div id="pubResumenExtrasList" class="space-y-2 text-xs"></div>
+                </div>
+
+                <!-- Banner Destacado Próximo Service -->
+                <div class="bg-red-950/40 border border-red-500/30 rounded-2xl p-4 flex items-start gap-3">
+                    <i data-lucide="zap" class="w-5 h-5 text-red-400 shrink-0 mt-0.5"></i>
+                    <div>
+                        <p class="text-xs text-slate-300">Próximo service recomendado</p>
+                        <p id="pubBannerKm" class="text-sm font-extrabold text-red-400 mt-0.5">-</p>
+                        <p id="pubBannerDate" class="text-xs text-slate-400 mt-0.5">-</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PESTAÑA HISTORIAL (LÍNEA DE TIEMPO ESTILO FOTO 4) -->
+            <div id="pubViewHistorial" class="hidden space-y-4">
+                <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Historial de Services</p>
+                <div id="pubHistoryList" class="relative pl-5 border-l-2 border-red-600/60 space-y-6 text-sm"></div>
+            </div>
+        </div>
+
+        <!-- BOTONES FLOTANTES INFERIORES -->
+        <div class="fixed bottom-10 left-0 right-0 max-w-md mx-auto bg-[#0b0e14]/95 backdrop-blur border-t border-slate-800/80 p-3 flex gap-2.5 z-30">
+            <a id="pubWhatsAppBtn" href="#" target="_blank" class="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="message-circle" class="w-4 h-4"></i> Enviar mensaje
+            </a>
+            <a id="pubCallBtn" href="#" class="flex-1 py-3 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-lg flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="phone" class="w-4 h-4"></i> Llamar
+            </a>
+        </div>
+    </div>
+
+    <!-- PANTALLA PIN DEL TALLER -->
+    <div id="pinScreen" class="hidden fixed inset-0 bg-slate-900 z-40 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-xs w-full p-6 text-center shadow-2xl">
+            <div class="w-12 h-12 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-3">
+                <i data-lucide="lock" class="w-6 h-6"></i>
+            </div>
+            <h2 class="font-bold text-lg" id="pinWorkshopTitle">Acceso Taller</h2>
+            <p class="text-xs text-slate-500 mt-1 mb-4">Ingresá el PIN del taller</p>
+            <form onsubmit="checkPin(event)" class="space-y-3">
+                <input type="password" id="pinInput" inputmode="numeric" maxlength="6" required placeholder="••••" 
+                    class="w-full text-center text-2xl tracking-widest font-bold p-2.5 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                <button type="submit" class="w-full py-2.5 bg-red-600 text-white font-semibold rounded-xl hover:bg-red-700">Ingresar</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- PANEL PRIVADO DEL TALLER -->
+    <div id="workshopApp" class="hidden">
+        <header id="appHeader" class="bg-red-600 text-white shadow-md sticky top-0 z-30">
+            <div class="max-w-4xl mx-auto px-4 py-3 flex justify-between items-center">
+                <div class="flex items-center gap-2.5">
+                    <img src="logo.jpg" onerror="this.style.display='none'" alt="Logo" class="h-9 w-9 rounded-lg object-contain bg-white p-0.5">
+                    <div>
+                        <h1 id="headerWorkshopName" class="font-bold text-lg leading-tight">Azca Servicios</h1>
+                        <p class="text-[11px] opacity-85 flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> Conectado a la nube</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="openModal('modalConfig')" class="p-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm flex items-center gap-1 transition">
+                        <i data-lucide="settings" class="w-4 h-4"></i>
+                        <span class="hidden sm:inline">Mi Taller</span>
+                    </button>
+                    <button onclick="logoutWorkshop()" title="Bloquear panel" class="p-2 bg-white/10 hover:bg-white/20 rounded-lg text-sm transition">
+                        <i data-lucide="log-out" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </div>
+            <nav class="bg-white text-slate-600 border-b border-slate-200">
+                <div class="max-w-4xl mx-auto flex text-sm">
+                    <button onclick="switchTab('vehiculos')" id="tab-vehiculos" class="flex-1 py-3 text-center tab-active flex items-center justify-center gap-1.5">
+                        <i data-lucide="car" class="w-4 h-4"></i> Vehículos
+                    </button>
+                    <button onclick="switchTab('recordatorios')" id="tab-recordatorios" class="flex-1 py-3 text-center flex items-center justify-center gap-1.5 relative">
+                        <i data-lucide="bell" class="w-4 h-4"></i> Avisos
+                        <span id="badgeVencidos" class="bg-red-500 text-white text-[10px] font-bold px-1.5 py-0.5 rounded-full hidden">0</span>
+                    </button>
+                </div>
+            </nav>
+        </header>
+
+        <main class="max-w-4xl mx-auto px-4 pt-5">
+            <section id="view-vehiculos">
+                <div class="flex flex-col sm:flex-row gap-3 mb-5">
+                    <div class="relative flex-1">
+                        <i data-lucide="search" class="w-5 h-5 text-slate-400 absolute left-3 top-2.5"></i>
+                        <input type="text" id="searchInput" onkeyup="renderVehicles()" placeholder="Buscar por patente, N° interno, modelo o cliente..." 
+                            class="w-full pl-10 pr-4 py-2 bg-white border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-red-500">
+                    </div>
+                    <button onclick="openNewServiceModal()" id="btnPrimary" class="bg-red-600 hover:bg-red-700 text-white font-semibold px-4 py-2.5 rounded-xl shadow-sm flex items-center justify-center gap-2 transition">
+                        <i data-lucide="plus-circle" class="w-5 h-5"></i> Nuevo Service
+                    </button>
+                </div>
+                <div id="vehiclesList" class="space-y-3"></div>
+            </section>
+
+            <section id="view-recordatorios" class="hidden">
+                <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 mb-4 text-xs text-amber-800 flex items-start gap-2">
+                    <i data-lucide="info" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <p>Vehículos vencidos o próximos a vencer (menos de 30 días).</p>
+                </div>
+                <div id="remindersList" class="space-y-3"></div>
+            </section>
+        </main>
+    </div>
+
+    <!-- MODAL RECORTADOR / ENCUADRE PANORÁMICO DE FOTO -->
+    <div id="modalCropper" class="fixed inset-0 bg-black/85 z-50 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+            <div class="flex justify-between items-center border-b pb-2">
+                <h3 class="font-bold text-base">Encuadrar Foto del Vehículo</h3>
+                <button type="button" onclick="closeModal('modalCropper')" class="text-slate-400"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-xs text-slate-500">Arrastrá la imagen y usá el zoom para acomodarla antes de guardar:</p>
+            <div class="flex justify-center bg-slate-900 rounded-xl p-2">
+                <canvas id="cropCanvas" width="360" height="216" class="rounded-lg cursor-move touch-none border border-slate-700 w-full"></canvas>
+            </div>
+            <div>
+                <label class="font-semibold text-xs text-slate-600">Zoom (achicar / agrandar)</label>
+                <input type="range" id="cropZoom" min="0.4" max="2.5" step="0.05" value="1" oninput="drawCropCanvas()" class="w-full accent-red-600">
+            </div>
+            <div class="flex gap-2 justify-end pt-2 border-t">
+                <button type="button" onclick="closeModal('modalCropper')" class="px-4 py-2 border rounded-xl text-xs font-semibold">Cancelar</button>
+                <button type="button" onclick="confirmCropPhoto()" class="px-5 py-2 bg-red-600 text-white rounded-xl text-xs font-bold hover:bg-red-700">Aplicar Encuadre</button>
+            </div>
+        </div>
+    </div>
+<!-- MODAL NUEVO SERVICE -->
+    <div id="modalService" class="fixed inset-0 bg-black/60 z-40 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl my-8 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="font-bold text-lg">Registrar Service</h2>
+                <button onclick="closeModal('modalService')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form id="serviceForm" onsubmit="saveService(event)" class="space-y-3 text-sm">
+                <div class="bg-slate-50 p-3 rounded-xl border border-dashed border-slate-300">
+                    <label class="block font-semibold text-xs text-slate-700 mb-1.5">📷 Foto del Vehículo (con encuadre ajustable)</label>
+                    <input type="file" id="fPhotoInput" accept="image/*" onchange="openPhotoCropper(event, 'new')" class="text-xs w-full text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-red-50 file:text-red-700">
+                    <img id="fPhotoPreview" src="" class="hidden mt-2 h-28 w-full object-cover rounded-lg border">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Patente / N° interno *</label>
+                        <input type="text" id="fPlate" required placeholder="Ej: AE123CD" class="w-full p-2 border rounded-lg uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Vehículo *</label>
+                        <input type="text" id="fModel" required placeholder="Ej: Toyota Hilux" class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Año</label>
+                        <input type="number" id="fYear" placeholder="Ej: 2021" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Motor</label>
+                        <input type="text" id="fEngine" placeholder="Ej: 2.8 TDI" class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Cliente / Empresa *</label>
+                        <input type="text" id="fOwner" required placeholder="Ej: Juan Pérez" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">WhatsApp (con 549...) *</label>
+                        <input type="tel" id="fPhone" required placeholder="Ej: 5492974123456" class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Kilometraje Actual *</label>
+                        <input type="number" id="fKm" required placeholder="Ej: 85000" oninput="calcNextKm()" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Próximo Service (Km) *</label>
+                        <input type="number" id="fNextKm" required placeholder="Ej: 95000" class="w-full p-2 border rounded-lg bg-slate-50">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Fecha del Service *</label>
+                        <input type="date" id="fDate" required onchange="calcNextDate()" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Próxima Fecha *</label>
+                        <input type="date" id="fNextDate" required class="w-full p-2 border rounded-lg bg-slate-50">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Aceite utilizado</label>
+                    <input type="text" id="fOil" placeholder="Ej: Sintético 5W-30 (7.5 Lts)" class="w-full p-2 border rounded-lg">
+                </div>
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="block font-semibold">Filtros y fluidos (tildar)</label>
+                        <span class="text-[11px] text-slate-400">Habitáculo: tocá para alternar</span>
+                    </div>
+                    <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div>
+                            <input type="checkbox" id="chkAceite" value="Filtro Aceite" class="hidden filter-check" checked>
+                            <label for="chkAceite" class="flex items-center justify-center gap-1.5 p-2 border border-slate-300 rounded-lg cursor-pointer text-xs select-none transition hover:bg-slate-50"><span class="check-icon hidden">✓</span> Filtro Aceite</label>
+                        </div>
+                        <div>
+                            <input type="checkbox" id="chkAire" value="Filtro Aire" class="hidden filter-check">
+                            <label for="chkAire" class="flex items-center justify-center gap-1.5 p-2 border border-slate-300 rounded-lg cursor-pointer text-xs select-none transition hover:bg-slate-50"><span class="check-icon hidden">✓</span> Filtro Aire</label>
+                        </div>
+                        <div>
+                            <input type="checkbox" id="chkCombustible" value="Filtro Combustible" class="hidden filter-check">
+                            <label for="chkCombustible" class="flex items-center justify-center gap-1.5 p-2 border border-slate-300 rounded-lg cursor-pointer text-xs select-none transition hover:bg-slate-50"><span class="check-icon hidden">✓</span> Combustible</label>
+                        </div>
+                        <div>
+                            <button type="button" id="btnHabitaculo" data-state="none" onclick="toggleHabitaculo()" class="w-full flex items-center justify-center gap-1.5 p-2 border border-slate-300 rounded-lg cursor-pointer text-xs select-none transition hover:bg-slate-50 text-slate-700">Filtro Habitáculo</button>
+                        </div>
+                        <div class="col-span-2 sm:col-span-2">
+                            <input type="checkbox" id="chkRefrigerante" value="Líquido refrigerante" class="hidden filter-check">
+                            <label for="chkRefrigerante" class="flex items-center justify-center gap-1.5 p-2 border border-slate-300 rounded-lg cursor-pointer text-xs select-none transition hover:bg-slate-50"><span class="check-icon hidden">✓</span> Líquido refrigerante</label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- SECCIÓN SERVICIOS ADICIONALES CON ÍCONOS ILUSTRATIVOS -->
+                <div class="bg-slate-900 text-slate-100 p-3.5 rounded-2xl space-y-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Servicios Adicionales (tocá para agregar)</p>
+                    <div id="newExtrasGrid" class="grid grid-cols-2 gap-2"></div>
+                    <div id="newSelectedExtrasList" class="space-y-2"></div>
+                    <button type="button" onclick="addCustomExtra('new')" class="w-full py-2 border border-slate-700 hover:bg-slate-800 rounded-xl text-xs font-semibold text-slate-300 transition">
+                        + Agregar servicio extra personalizado
+                    </button>
+                </div>
+
+                <div>
+                    <label class="block font-semibold mb-1">Observaciones (visible al cliente)</label>
+                    <textarea id="fNotes" rows="2" placeholder="Novedades, recomendaciones..." class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+                <div class="pt-2 flex gap-2 justify-end">
+                    <button type="button" onclick="closeModal('modalService')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
+                    <button type="submit" id="btnSaveService" class="px-5 py-2 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700">Guardar en Nube</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL AGREGAR SERVICIOS ADICIONALES EN CUALQUIER MOMENTO (+ EXTRA) -->
+    <div id="modalQuickExtra" class="fixed inset-0 bg-black/70 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl my-8 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center border-b pb-3 mb-3">
+                <div>
+                    <h2 class="font-bold text-lg">Agregar Servicios Adicionales</h2>
+                    <p id="qeSubtitle" class="text-xs text-slate-500"></p>
+                </div>
+                <button onclick="closeModal('modalQuickExtra')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form onsubmit="saveQuickExtras(event)" class="space-y-3 text-sm">
+                <input type="hidden" id="qePlate">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Fecha del trabajo *</label>
+<input type="date" id="qeDate" required class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Kilometraje actual *</label>
+                        <input type="number" id="qeKm" required class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="bg-slate-900 text-slate-100 p-3.5 rounded-2xl space-y-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Seleccioná los trabajos realizados</p>
+                    <div id="quickExtrasGrid" class="grid grid-cols-2 gap-2"></div>
+                    <div id="quickSelectedExtrasList" class="space-y-2"></div>
+                    <button type="button" onclick="addCustomExtra('quick')" class="w-full py-2 border border-slate-700 hover:bg-slate-800 rounded-xl text-xs font-semibold text-slate-300 transition">
+                        + Agregar servicio extra personalizado
+                    </button>
+                </div>
+                <div class="pt-2 flex gap-2 justify-end border-t">
+                    <button type="button" onclick="closeModal('modalQuickExtra')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
+                    <button type="submit" id="btnSaveQuickExtra" class="px-5 py-2 bg-red-600 text-white rounded-xl font-semibold hover:bg-red-700">Guardar Trabajos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL STICKER CON QR IMPRIMIBLE (60 x 80 MM PARA PARASOL) -->
+    <div id="modalQrShare" class="fixed inset-0 bg-slate-950/90 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-[#121620] border border-slate-800 rounded-3xl max-w-sm w-full p-5 text-center shadow-2xl space-y-4">
+            <div class="flex justify-between items-center">
+                <span class="text-xs font-bold text-white flex items-center gap-1.5"><span class="w-2 h-2 rounded-full bg-red-500"></span> Sticker con QR</span>
+                <button onclick="closeModal('modalQrShare')" class="text-slate-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <p class="text-[11px] text-slate-400 leading-relaxed">
+                <strong class="text-slate-200">60 × 80 mm</strong> — Desactivá "ajustar a la página" al imprimir para conservar el tamaño exacto para el parasol.
+            </p>
+            <div id="printableStickerArea" class="bg-white text-slate-900 rounded-2xl p-4 mx-auto w-[226px] shadow-xl flex flex-col items-center justify-between border border-slate-200">
+                <p id="stickerWorkshopName" class="text-xs font-black uppercase tracking-wider text-slate-900 mb-2">AZCA SERVICIOS</p>
+                <div id="qrcodeContainer" class="p-1.5 bg-white"></div>
+                <div class="mt-2 text-center">
+                    <p id="qrPlateTitle" class="text-xl font-black font-mono tracking-wider text-slate-900 leading-none"></p>
+                    <p id="qrModelTitle" class="text-[11px] font-semibold text-slate-700 mt-1"></p>
+                    <p class="text-[9px] font-extrabold uppercase tracking-widest text-slate-500 mt-1.5">PRÓXIMO</p>
+                    <p id="stickerNextKm" class="text-base font-black text-slate-900 leading-tight"></p>
+                    <p id="stickerNextDate" class="text-xs font-bold text-slate-800"></p>
+                </div>
+            </div>
+            <div class="space-y-2 pt-1">
+                <button onclick="window.print()" class="w-full py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 shadow transition">
+                    <i data-lucide="printer" class="w-4 h-4"></i> Imprimir Sticker (60 × 80 mm)
+                </button>
+                <div class="grid grid-cols-2 gap-2">
+                    <a id="btnOpenPublicLink" href="#" target="_blank" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="external-link" class="w-3.5 h-3.5"></i> Ver Ficha
+                    </a>
+                    <button onclick="copyPublicLink()" class="py-2.5 bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i> Copiar Link
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR DATOS DEL VEHÍCULO Y CLIENTE -->
+    <div id="modalEdit" class="fixed inset-0 bg-black/60 z-40 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl my-8">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="font-bold text-lg">Editar Datos del Vehículo</h2>
+                <button onclick="closeModal('modalEdit')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form onsubmit="updateVehicleData(event)" class="space-y-3 text-sm">
+                <input type="hidden" id="eId">
+                <div class="bg-slate-50 p-3 rounded-xl border border-dashed border-slate-300">
+                    <label class="block font-semibold text-xs text-slate-700 mb-1.5">📷 Cambiar / Encuadrar Foto del Vehículo</label>
+                    <input type="file" id="ePhotoInput" accept="image/*" onchange="openPhotoCropper(event, 'edit')" class="text-xs w-full text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-red-50 file:text-red-700">
+                    <img id="ePhotoPreview" src="" class="hidden mt-2 h-28 w-full object-cover rounded-lg border">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Patente / N° interno *</label>
+                        <input type="text" id="ePlate" required class="w-full p-2 border rounded-lg uppercase">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Vehículo *</label>
+                        <input type="text" id="eModel" required class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Año</label>
+                        <input type="number" id="eYear" class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Motor</label>
+                        <input type="text" id="eEngine" class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Cliente / Empresa *</label>
+                        <input type="text" id="eOwner" required class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">WhatsApp (con 549...) *</label>
+                        <input type="tel" id="ePhone" required class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="pt-3 flex justify-between items-center border-t">
+                    <button type="button" onclick="deleteVehicle()" class="px-3 py-2 bg-red-50 hover:bg-red-100 text-red-600 rounded-xl text-xs font-bold">🗑️ Eliminar vehículo</button>
+                    <div class="flex gap-2">
+                        <button type="button" onclick="closeModal('modalEdit')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
+                        <button type="submit" id="btnUpdateVehicle" class="px-5 py-2 bg-amber-600 text-white rounded-xl font-semibold hover:bg-amber-700">Guardar Cambios</button>
+                    </div>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL EDITAR UN SERVICE DEL HISTORIAL -->
+    <div id="modalEditHistory" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl my-8">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="font-bold text-lg">Editar Service del Historial</h2>
+                <button onclick="closeModal('modalEditHistory')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form onsubmit="saveEditedHistoryItem(event)" class="space-y-3 text-sm">
+                <input type="hidden" id="ehPlate">
+                <input type="hidden" id="ehIndex">
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Kilometraje *</label>
+                        <input type="number" id="ehKm" required class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Próximo Km *</label>
+                        <input type="number" id="ehNextKm" required class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Fecha Service *</label><input type="date" id="ehDate" required class="w-full p-2 border rounded-lg">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">Próxima Fecha *</label>
+                        <input type="date" id="ehNextDate" required class="w-full p-2 border rounded-lg">
+                    </div>
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Aceite utilizado</label>
+                    <input type="text" id="ehOil" class="w-full p-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Filtros / Fluidos (separados por coma)</label>
+                    <input type="text" id="ehItems" class="w-full p-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Observaciones</label>
+                    <textarea id="ehNotes" rows="2" class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t">
+                    <button type="button" onclick="closeModal('modalEditHistory')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
+                    <button type="submit" id="btnSaveHistoryEdit" class="px-5 py-2 bg-amber-600 text-white rounded-xl font-semibold hover:bg-amber-700">Guardar Cambios</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL CONFIGURACIÓN -->
+    <div id="modalConfig" class="fixed inset-0 bg-black/60 z-40 hidden flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl">
+            <div class="flex justify-between items-center border-b pb-3 mb-4">
+                <h2 class="font-bold text-lg">Configuración del Taller</h2>
+                <button onclick="closeModal('modalConfig')" class="text-slate-400"><i data-lucide="x" class="w-6 h-6"></i></button>
+            </div>
+            <form onsubmit="saveConfig(event)" class="space-y-3 text-sm">
+                <div>
+                    <label class="block font-semibold mb-1">Nombre del Taller / Lubricentro</label>
+                    <input type="text" id="cName" required class="w-full p-2 border rounded-lg">
+                </div>
+                <div>
+                    <label class="block font-semibold mb-1">Teléfono / WhatsApp del Taller (con 549...)</label>
+                    <input type="text" id="cPhone" required class="w-full p-2 border rounded-lg">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-semibold mb-1">Color Principal</label>
+                        <input type="color" id="cColor" class="h-10 w-full border rounded cursor-pointer">
+                    </div>
+                    <div>
+                        <label class="block font-semibold mb-1">PIN de Acceso Taller</label>
+                        <input type="text" id="cPin" required maxlength="6" class="w-full p-2 border rounded-lg font-mono">
+                    </div>
+                </div>
+                <div class="pt-3 flex justify-end gap-2 border-t">
+                    <button type="button" onclick="closeModal('modalConfig')" class="px-4 py-2 border rounded-xl">Cancelar</button>
+                    <button type="submit" class="px-5 py-2 bg-slate-800 text-white rounded-xl font-semibold">Guardar en Nube</button>
+                </div>
+            </form>
+        </div>
+    </div>
+<script>
+        const sb = supabase.createClient(window.APP_CONFIG.url, window.APP_CONFIG.key);
+        let config = { name: "Azca Servicios", phone: "", color: "#dc2626", pin: "1234" };
+        let vehicles = [];
+        let currentShareUrl = "";
+        let currentPhotoBase64 = "";
+        let editPhotoBase64 = "";
+        let cropImg = null, cropTarget = 'new', cropX = 0, cropY = 0, isDragging = false, startX = 0, startY = 0;
+
+        // Catálogo exacto de Servicios Adicionales solicitados con íconos a color
+        const EXTRA_SERVICES_CATALOG = [
+            { id: 'frenos', name: 'Frenos', icon: '<svg class="w-5 h-5 text-red-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2zm0 16a6 6 0 1 1 6-6 6 6 0 0 1-6 6zm0-9a3 3 0 1 0 3 3 3 3 0 0 0-3-3z"/></svg>' },
+            { id: 'bateria', name: 'Batería', icon: '<svg class="w-5 h-5 text-amber-400" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6V4h-3v2h-2V4H8v2H4v14h16V6h-4zm-6 8H7v-2h3v2zm7 0h-2v2h-2v-2h-2v-2h2v-2h2v2h2v2z"/></svg>' },
+            { id: 'suspension', name: 'Suspensión', icon: '<svg class="w-5 h-5 text-orange-400" viewBox="0 0 24 24" fill="currentColor"><path d="M10 2h4v3h-4V2zm-2 4h8l-2 3 2 3-2 3 2 3H8l2-3-2-3 2-3-2-3zm2 13h4v3h-4v-3z"/></svg>' },
+            { id: 'distribucion', name: 'Distribución', icon: '<svg class="w-5 h-5 text-slate-300" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4a5 5 0 0 0-5 5v6a5 5 0 0 0 5 5h10a5 5 0 0 0 5-5V9a5 5 0 0 0-5-5H7zm0 3h10a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2zm1 2a3 3 0 1 0 3 3 3 3 0 0 0-3-3zm8 1a2 2 0 1 0 2 2 2 2 0 0 0-2-2z"/></svg>' },
+            { id: 'refrigeracion', name: 'Refrigeración', icon: '<svg class="w-5 h-5 text-pink-400" viewBox="0 0 24 24" fill="currentColor"><path d="M15 3H9v2h6V3zm1 3H8a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-3 11h-2v-3H8v-2h3V9h2v3h3v2h-3v3z"/></svg>' },
+            { id: 'bujias', name: 'Bujías / encendido', icon: '<svg class="w-5 h-5 text-yellow-300" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2h2v3h2v4h-1v4h2v3h-3v4h-2v-4H8v-3h2V9H9V5h2V2z"/></svg>' },
+            { id: 'luces', name: 'Luces', icon: '<svg class="w-5 h-5 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 4C7 4 3 8 3 12s4 8 9 8h2V4h-2zm4 3h5v2h-5V7zm0 4h5v2h-5v-2zm0 4h5v2h-5v-2z"/></svg>' },
+            { id: 'inspeccion', name: 'Inspección general', icon: '<svg class="w-5 h-5 text-emerald-400" viewBox="0 0 24 24" fill="currentColor"><path d="M22.7 19l-9.1-9.1c.9-2.3.4-5-1.5-6.9-2-2-5-2.4-7.4-1.3L9 6 6 9 1.6 4.7C.4 7.1.9 10.1 2.9 12.1c1.9 1.9 4.6 2.4 6.9 1.5l9.1 9.1c.4.4 1 .4 1.4 0l2.3-2.3c.5-.4.5-1.1.1-1.4z"/></svg>' },
+            { id: 'trendelantero', name: 'Tren delantero', icon: '<svg class="w-5 h-5 text-indigo-400" viewBox="0 0 24 24" fill="currentColor"><path d="M4 6h3v12H4V6zm13 0h3v12h-3V6zM8 11h8v2H8v-2z"/></svg>' },
+            { id: 'bombaagua', name: 'Bomba de agua', icon: '<svg class="w-5 h-5 text-cyan-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C8 7 6 10.5 6 14a6 6 0 0 0 12 0c0-3.5-2-7-6-12zm0 15a3 3 0 0 1-3-3h2a1 1 0 0 0 2 0h2a3 3 0 0 1-3 3z"/></svg>' },
+            { id: 'motor', name: 'Motor', icon: '<svg class="w-5 h-5 text-rose-400" viewBox="0 0 24 24" fill="currentColor"><path d="M7 4v2H5v3H3v6h2v3h3l2 2h6l2-2h2v-4h2v-4h-2V7h-4V4H7zm2 5h6v6H9V9z"/></svg>' },
+            { id: 'mangueras', name: 'Mangueras de agua', icon: '<svg class="w-5 h-5 text-teal-400" viewBox="0 0 24 24" fill="currentColor"><path d="M4 5h6a4 4 0 0 1 4 4v6a2 2 0 0 0 2 2h4v3h-4a5 5 0 0 1-5-5V9a1 1 0 0 0-1-1H4V5z"/></svg>' },
+            { id: 'aireacond', name: 'Aire acondicionado', icon: '<svg class="w-5 h-5 text-blue-300" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2h2v5.17l3.24-3.24 1.42 1.42L13 10v2h2l4.65-4.65 1.42 1.42L17.83 12l3.24 3.24-1.42 1.42L15 12h-2v2l4.65 4.65-1.42 1.42L13 16.83V22h-2v-5.17l-3.24 3.24-1.42-1.42L11 14v-2H9l-4.65 4.65-1.42-1.42L6.17 12 2.93 8.76l1.42-1.42L9 12h2v-2L6.35 5.35l1.42-1.42L11 7.17V2z"/></svg>' }
+        ];
+
+        let selectedExtras = { new: [], quick: [] };
+
+        function renderExtrasUI(mode) {
+            const grid = document.getElementById(mode + 'ExtrasGrid');
+            const list = document.getElementById(mode + 'SelectedExtrasList');
+            const activeNames = selectedExtras[mode].map(e => e.name);
+
+            grid.innerHTML = EXTRA_SERVICES_CATALOG.map(item => {
+                const isSel = activeNames.includes(item.name);
+                return `<button type="button" onclick="toggleCatalogExtra('${mode}', '${item.name}')" 
+                    class="flex items-center gap-2.5 p-2.5 rounded-xl border text-left text-xs font-semibold transition ${isSel ? 'bg-red-500/20 border-red-500 text-white' : 'bg-[#141923] border-slate-800 text-slate-300 hover:border-slate-600'}">
+                    <span class="shrink-0">${item.icon}</span>
+                    <span class="leading-tight">${item.name}</span>
+                </button>`;
+            }).join('');
+
+            list.innerHTML = selectedExtras[mode].map((item, idx) => `
+                <div class="bg-[#141923] border border-slate-700 rounded-xl p-2.5 space-y-1.5">
+                    <div class="flex items-center gap-2">
+                        <input type="text" value="${item.name}" oninput="selectedExtras['${mode}'][${idx}].name = this.value" placeholder="Nombre del trabajo"
+                            class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white focus:outline-none focus:border-red-500">
+                        <button type="button" onclick="removeExtra('${mode}', ${idx})" class="p-1.5 bg-red-500/20 text-red-400 hover:bg-red-500/30 rounded-lg">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                    <input type="text" value="${item.detail || ''}" oninput="selectedExtras['${mode}'][${idx}].detail = this.value" placeholder="Detalle (opcional)"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500">
+                </div>`).join('');
+            lucide.createIcons();
+        }
+
+        function toggleCatalogExtra(mode, name) {
+            const idx = selectedExtras[mode].findIndex(e => e.name === name);
+            if (idx >= 0) selectedExtras[mode].splice(idx, 1);
+            else selectedExtras[mode].push({ name: name, detail: '' });
+            renderExtrasUI(mode);
+        }
+
+        function addCustomExtra(mode) {
+            selectedExtras[mode].push({ name: '', detail: '' });
+            renderExtrasUI(mode);
+        }
+
+        function removeExtra(mode, idx) {
+            selectedExtras[mode].splice(idx, 1);
+            renderExtrasUI(mode);
+        }
+
+        async function init() {
+            lucide.createIcons();
+            setupCropperEvents();
+            const { data: cfgData } = await sb.from('taller_config').select('*').eq('id', 1).single();
+            if (cfgData) config = cfgData;
+            applyConfig();
+
+            const publicPlate = new URLSearchParams(window.location.search).get('patente');
+            if (publicPlate) {
+                await loadPublicClientView(publicPlate);
+            } else {
+                document.getElementById('loadingScreen').classList.add('hidden');
+                if (sessionStorage.getItem('taller_unlocked') === 'true') unlockWorkshop();
+                else {
+                    document.getElementById('pinWorkshopTitle').innerText = config.name;
+                    document.getElementById('pinScreen').classList.remove('hidden');
+                }
+            }
+        }
+
+        function checkPin(e) {
+            e.preventDefault();
+            if (document.getElementById('pinInput').value === config.pin) {
+                sessionStorage.setItem('taller_unlocked', 'true');
+                document.getElementById('pinScreen').classList.add('hidden');
+                unlockWorkshop();
+            } else { alert('PIN incorrecto'); document.getElementById('pinInput').value = ''; }
+        }
+
+        function logoutWorkshop() { sessionStorage.removeItem('taller_unlocked'); location.reload(); }
+        async function unlockWorkshop() { document.getElementById('workshopApp').classList.remove('hidden'); await fetchVehicles(); }
+
+        async function fetchVehicles() {
+            const { data, error } = await sb.from('vehiculos').select('*').order('updated_at', { ascending: false });
+            if (!error && data) { vehicles = data; renderVehicles(); }
+        }
+
+        // Recortador panorámico de fotos
+        function openPhotoCropper(e, target) {
+            const file = e.target.files[0];
+            if (!file) return;
+            cropTarget = target;
+            const reader = new FileReader();
+            reader.onload = function(ev) {
+                cropImg = new Image();
+                cropImg.onload = function() {
+                    const canvas = document.getElementById('cropCanvas');
+                    const fitScale = Math.max(canvas.width / cropImg.width, canvas.height / cropImg.height);
+                    document.getElementById('cropZoom').min = (fitScale * 0.6).toFixed(2);
+                    document.getElementById('cropZoom').max = (fitScale * 3).toFixed(2);
+                    document.getElementById('cropZoom').value = fitScale.toFixed(2);
+                    cropX = (canvas.width - cropImg.width * fitScale) / 2;
+                    cropY = (canvas.height - cropImg.height * fitScale) / 2;
+                    openModal('modalCropper');
+                    drawCropCanvas();
+                };
+                cropImg.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function drawCropCanvas() {
+            if (!cropImg) return;const canvas = document.getElementById('cropCanvas');
+            const ctx = canvas.getContext('2d');
+            const zoom = parseFloat(document.getElementById('cropZoom').value);
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.drawImage(cropImg, cropX, cropY, cropImg.width * zoom, cropImg.height * zoom);
+        }
+
+        function setupCropperEvents() {
+            const canvas = document.getElementById('cropCanvas');
+            const getPos = (e) => {
+                const rect = canvas.getBoundingClientRect();
+                const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+                const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+                return { x: (clientX - rect.left) * (canvas.width / rect.width), y: (clientY - rect.top) * (canvas.height / rect.height) };
+            };
+            const start = (e) => { isDragging = true; const p = getPos(e); startX = p.x - cropX; startY = p.y - cropY; };
+            const move = (e) => { if (!isDragging) return; e.preventDefault(); const p = getPos(e); cropX = p.x - startX; cropY = p.y - startY; drawCropCanvas(); };
+            const end = () => { isDragging = false; };
+            canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+            canvas.addEventListener('touchstart', start, { passive: false }); canvas.addEventListener('touchmove', move, { passive: false }); window.addEventListener('touchend', end);
+        }
+
+        function confirmCropPhoto() {
+            const srcCanvas = document.getElementById('cropCanvas');
+            const outCanvas = document.createElement('canvas');
+            outCanvas.width = 800; outCanvas.height = 480;
+            outCanvas.getContext('2d').drawImage(srcCanvas, 0, 0, 800, 480);
+            const resultBase64 = outCanvas.toDataURL('image/jpeg', 0.78);
+            if (cropTarget === 'new') { currentPhotoBase64 = resultBase64; const prev = document.getElementById('fPhotoPreview'); prev.src = resultBase64; prev.classList.remove('hidden'); }
+            else { editPhotoBase64 = resultBase64; const prev = document.getElementById('ePhotoPreview'); prev.src = resultBase64; prev.classList.remove('hidden'); }
+            closeModal('modalCropper');
+        }
+
+        function switchPubTab(tab) {
+            const isRes = tab === 'resumen';
+            document.getElementById('pubViewResumen').classList.toggle('hidden', !isRes);
+            document.getElementById('pubViewHistorial').classList.toggle('hidden', isRes);
+            document.getElementById('pubTabResumen').className = isRes ? 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 pub-tab-active transition' : 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 text-slate-400 hover:text-white transition';
+            document.getElementById('pubTabHistorial').className = !isRes ? 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 pub-tab-active transition' : 'px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 text-slate-400 hover:text-white transition';
+        }
+
+        async function loadPublicClientView(plate) {
+            const { data: v, error } = await sb.from('vehiculos').select('*').eq('plate', plate.toUpperCase()).single();
+            document.getElementById('loadingScreen').classList.add('hidden');
+            document.getElementById('publicClientScreen').classList.remove('hidden');
+            document.getElementById('pubWorkshopName').innerText = config.name;
+
+            if (error || !v) {
+                document.getElementById('pubContent').innerHTML = `<p class="text-center text-slate-400 py-10">No se encontró historial para <b>${plate}</b>.</p>`;
+                return;
+            }
+            if (v.photo) {
+                document.getElementById('pubVehiclePhoto').src = v.photo;
+                document.getElementById('pubVehiclePhoto').classList.remove('hidden');
+                document.getElementById('pubNoPhotoBanner').classList.add('hidden');
+            }
+            const last = v.services[0];
+            const status = getStatus(last.nextDate);
+            const extraInfo = [v.year, v.engine].filter(Boolean).join(' · ');
+
+            document.getElementById('pubPlate').innerText = v.plate;
+            document.getElementById('pubModel').innerText = extraInfo ? `${v.model} (${extraInfo})` : v.model;
+            document.getElementById('pubOwner').innerText = v.owner;
+            document.getElementById('pubLastDateBadge').innerText = `Último: ${formatDate(last.date)}`;
+            document.getElementById('pubCurrentKm').innerText = `${last.km.toLocaleString('es-AR')} km`;
+            document.getElementById('pubServiceCount').innerText = v.services.length;
+            document.getElementById('pubStatusText').innerHTML = status.code === 'ok' ? '<span class="text-emerald-400">✓ Al día</span>' : (status.code === 'warning' ? '<span class="text-amber-400">⚠ Por vencer</span>' : '<span class="text-red-400">✕ Vencido</span>');
+
+            const lastOilSrv = v.services.find(s => !s.isExtraOnly) || last;
+            document.getElementById('pubCardOil').innerText = lastOilSrv.oil || 'No especificado';
+            const doneItems = (lastOilSrv.items || []).filter(i => i.type !== 'na').map(i => i.label.replace('Filtro ', ''));
+            document.getElementById('pubCardFilters').innerText = doneItems.length > 0 ? doneItems.join(', ') : 'Sin filtros registrados';
+            document.getElementById('pubCardNextKm').innerText = `${lastOilSrv.nextKm.toLocaleString('es-AR')} km`;
+            document.getElementById('pubCardHistoryCount').innerText = `${v.services.length} ${v.services.length === 1 ? 'registro' : 'registros'}`;
+
+            // Servicios adicionales destacados en pestaña Resumen
+            const allExtras = v.services.flatMap(s => (s.extras || []).map(ex => ({ ...ex, date: s.date })));
+            if (allExtras.length > 0) {
+                document.getElementById('pubResumenExtrasCard').classList.remove('hidden');
+                document.getElementById('pubResumenExtrasList').innerHTML = allExtras.slice(0, 6).map(ex => `
+                    <div class="flex items-start gap-2 text-xs">
+                        <span class="text-red-400 font-bold mt-0.5">✓</span>
+                        <div><strong class="text-white">${ex.name}</strong>${ex.detail ? ` <span class="text-slate-400">— ${ex.detail}</span>` : ''} <span class="text-[10px] text-slate-500">(${formatDate(ex.date)})</span></div>
+                    </div>`).join('');
+            }
+
+            const diffDays = Math.ceil((new Date(lastOilSrv.nextDate + "T00:00:00") - new Date()) / (1000 * 60 * 60 * 24));
+            document.getElementById('pubBannerKm').innerText = `A los ${lastOilSrv.nextKm.toLocaleString('es-AR')} km`;
+            document.getElementById('pubBannerDate').innerText = `Fecha prevista: ${formatDate(lastOilSrv.nextDate)} (${diffDays >= 0 ? `faltan ${diffDays} días` : `vencido hace ${Math.abs(diffDays)} días`})`;
+
+            document.getElementById('pubHistoryList').innerHTML = renderServicesHistoryHTML(v.services);
+            const cleanPhone = (config.phone || '').replace(/[^0-9]/g, '');
+            const msg = encodeURIComponent(`Hola ${config.name}, quisiera coordinar un turno para mi ${v.model} (${v.plate}).`);
+            document.getElementById('pubWhatsAppBtn').href = ['https:/', 'wa.me', cleanPhone + '?text=' + msg].join('/');
+            document.getElementById('pubCallBtn').href = 'tel:+' + cleanPhone;
+            lucide.createIcons();
+        }
+function applyConfig() {
+            document.getElementById('headerWorkshopName').innerText = config.name;
+            document.getElementById('appHeader').style.backgroundColor = config.color;
+            document.getElementById('btnPrimary').style.backgroundColor = config.color;
+            document.documentElement.style.setProperty('--brand-color', config.color);
+            document.getElementById('cName').value = config.name;
+            document.getElementById('cPhone').value = config.phone;
+            document.getElementById('cColor').value = config.color;
+            document.getElementById('cPin').value = config.pin;
+        }
+
+        function renderVehicles() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const vList = document.getElementById('vehiclesList');
+            const rList = document.getElementById('remindersList');
+            vList.innerHTML = ''; rList.innerHTML = '';
+            let alertCount = 0;
+
+            vehicles.forEach(v => {
+                const last = v.services[0];
+                if (!last) return;
+                const lastOilSrv = v.services.find(s => !s.isExtraOnly) || last;
+                const status = getStatus(lastOilSrv.nextDate);
+                if (status.code !== 'ok') alertCount++;
+
+                const matches = v.plate.toLowerCase().includes(query) || v.model.toLowerCase().includes(query) || v.owner.toLowerCase().includes(query);
+                const publicUrl = `${window.location.origin}${window.location.pathname}?patente=${encodeURIComponent(v.plate)}`;
+                const waText = encodeURIComponent(`¡Hola ${v.owner}! Te escribimos de *${config.name}*. Tu *${v.model}* (${v.plate}) tenía programado su próximo service para el *${formatDate(lastOilSrv.nextDate)}* o a los *${lastOilSrv.nextKm.toLocaleString('es-AR')} km*. Ficha digital: ${publicUrl}`);
+                const waUrl = ['https:/', 'wa.me', v.phone.replace(/[^0-9]/g, '') + '?text=' + waText].join('/');
+                const thumbHTML = v.photo ? `<img src="${v.photo}" class="w-16 h-16 rounded-xl object-cover shrink-0 border border-slate-200">` : '';
+                const subInfo = [v.year, v.engine].filter(Boolean).join(' · ');
+
+                const historyItemsHTML = v.services.map((s, idx) => {
+                    const extrasTag = (s.extras && s.extras.length > 0) ? ` · <span class="text-red-600 font-semibold">+${s.extras.length} adicional(es)</span>` : '';
+                    return `
+                    <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                        <div>
+                            <span class="font-bold text-slate-700">${formatDate(s.date)}</span> · 
+                            <span class="font-semibold text-blue-700">${s.km.toLocaleString('es-AR')} km</span>
+                            ${s.oil ? `<span class="text-slate-500"> · ${s.oil}</span>` : ''}${extrasTag}
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button onclick="openEditHistoryModal('${v.plate}', ${idx})" title="Editar" class="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                            <button onclick="deleteHistoryItem('${v.plate}', ${idx})" title="Eliminar" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>`;
+                }).join('');
+
+                const cardHTML = `
+                    <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
+                        <div class="flex flex-col sm:flex-row justify-between gap-4">
+                            <div class="flex gap-3 items-start">
+                                ${thumbHTML}
+                                <div class="space-y-1">
+                                    <div class="flex items-center gap-2">
+                                        <span class="bg-slate-800 text-white text-xs font-mono font-bold px-2 py-0.5 rounded">${v.plate}</span>
+                                        <span class="text-xs font-semibold px-2.5 py-0.5 rounded-full border ${status.badge}">${status.label}</span>
+                                    </div>
+                                    <h3 class="font-bold text-base text-slate-900">${v.model} ${subInfo ? `<span class="text-slate-500 font-normal text-sm">(${subInfo})</span>` : ''}</h3>
+                                    <p class="text-xs text-slate-500">Cliente: <strong>${v.owner}</strong> · Último reg.: ${last.km.toLocaleString('es-AR')} km (${formatDate(last.date)})</p>
+                                    <p class="text-xs text-slate-600 pt-0.5">Próximo: <strong>${lastOilSrv.nextKm.toLocaleString('es-AR')} km</strong> o <strong>${formatDate(lastOilSrv.nextDate)}</strong></p>
+                                </div>
+                            </div>
+                            <div class="grid grid-cols-2 sm:grid-cols-3 gap-1.5 shrink-0">
+                                <button onclick="openRepeatServiceModal('${v.plate}')" style="background-color: ${config.color}" class="px-2.5 py-2 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 shadow-sm hover:opacity-90 transition">
+                                    <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> + Service
+                                </button>
+                                <button onclick="openQuickExtraModal('${v.plate}')" class="px-2.5 py-2 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-1 transition">
+                                    <i data-lucide="wrench" class="w-3.5 h-3.5 text-red-400"></i> + Extra
+                                </button>
+                                <button onclick="openEditVehicleModal('${v.plate}')" class="px-2.5 py-2 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition">
+                                    <i data-lucide="user-pen" class="w-3.5 h-3.5"></i> Auto
+                                </button>
+                                <button onclick="openQrModal('${v.plate}')" class="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition">
+                                    <i data-lucide="qr-code" class="w-3.5 h-3.5"></i> Sticker QR
+                                </button>
+                                <a href="${waUrl}" target="_blank" class="col-span-2 sm:col-span-2 px-2.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1 transition">
+                                    <i data-lucide="message-circle" class="w-3.5 h-3.5"></i> WhatsApp
+                                </a>
+                            </div>
+                        </div>
+                        <details class="pt-2 border-t border-slate-100">
+                            <summary class="text-xs font-semibold text-slate-500 cursor-pointer hover:text-slate-800 select-none">
+                                Ver / Editar historial de trabajos (${v.services.length})
+                            </summary>
+                            <div class="mt-2.5 space-y-1.5">${historyItemsHTML}</div>
+                        </details>
+                    </div>`;
+
+                if (matches) vList.innerHTML += cardHTML;
+                if (status.code !== 'ok') rList.innerHTML += cardHTML;
+            });
+
+            if (vehicles.length === 0) vList.innerHTML = '<p class="text-center text-slate-400 py-10 text-sm">Todavía no hay vehículos cargados. Tocá <b>+ Nuevo Service</b> para empezar.</p>';
+            const badge = document.getElementById('badgeVencidos');
+            badge.innerText = alertCount;
+            badge.classList.toggle('hidden', alertCount === 0);
+            if (rList.innerHTML === '') rList.innerHTML = '<p class="text-center text-slate-400 py-8 text-sm">No hay vehículos vencidos ni por vencer.</p>';
+            lucide.createIcons();
+        }
+
+        // Renderizado del historial del cliente con línea de tiempo roja e íconos (como Foto 4)
+        function renderServicesHistoryHTML(services) {
+            return services.map((s, idx) => {
+                const isFirst = idx === 0;
+                const badgeHTML = isFirst ? `<span class="bg-red-500/20 text-red-400 border border-red-500/30 text-[10px] font-bold px-2 py-0.5 rounded-full">Último</span>` : '';
+                const titleText = s.isExtraOnly ? 'Trabajos Adicionales' : 'Service';
+                const doneFilters = (s.items || []).filter(i => i.type !== 'na').map(i => i.label.replace('Filtro ', '')).join(', ');
+
+                const extrasHTML = (s.extras && s.extras.length > 0) ? `
+                    <div class="pt-2.5 border-t border-slate-800/80 space-y-1.5">
+                        <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">SERVICIOS ADICIONALES</p>
+                        ${s.extras.map(ex => `
+                            <div class="flex items-start gap-2 text-xs">
+                                <span class="text-red-400 font-bold shrink-0 mt-0.5">✓</span>
+                                <p class="leading-snug"><strong class="text-white font-bold">${ex.name}</strong>${ex.detail ? ` <span class="text-slate-400">— ${ex.detail}</span>` : ''}</p>
+                            </div>`).join('')}
+                    </div>` : '';
+
+                return `
+                    <div class="relative bg-[#141923] border border-slate-800 rounded-2xl p-4 space-y-3">
+<span class="absolute -left-[27px] top-5 w-3 h-3 rounded-full bg-red-500 ring-4 ring-[#0b0e14]"></span>
+                        <div class="flex justify-between items-center">
+                            <div class="flex items-center gap-2">${badgeHTML}<span class="font-extrabold text-white text-base">${titleText}</span></div>
+                            <span class="text-xs font-semibold text-slate-400">${formatDate(s.date)}</span>
+                        </div>
+                        <div class="space-y-2">
+                            <div class="bg-[#0d1118] border border-slate-800/80 rounded-xl p-2.5 flex items-center gap-3">
+                                <div class="w-9 h-9 rounded-lg bg-slate-800 flex items-center justify-center shrink-0 text-slate-300"><i data-lucide="gauge" class="w-4 h-4"></i></div>
+                                <div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-400">KILOMETRAJE</p><p class="text-xs font-extrabold text-white">${s.km.toLocaleString('es-AR')} km</p></div>
+                            </div>
+                            ${s.oil ? `<div class="bg-[#0d1118] border border-slate-800/80 rounded-xl p-2.5 flex items-center gap-3"><div class="w-9 h-9 rounded-lg bg-amber-500/15 flex items-center justify-center shrink-0 text-amber-400"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6v2h-6V3zm7 3H8a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2zm-4 11a3 3 0 0 1-3-3c0-1.66 3-5 3-5s3 3.34 3 5a3 3 0 0 1-3 3z"/></svg></div><div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-400">ACEITE</p><p class="text-xs font-extrabold text-white">${s.oil}</p></div></div>` : ''}
+                            ${doneFilters ? `<div class="bg-[#0d1118] border border-slate-800/80 rounded-xl p-2.5 flex items-center gap-3"><div class="w-9 h-9 rounded-lg bg-red-500/15 flex items-center justify-center shrink-0 text-red-400"><svg class="w-5 h-5" viewBox="0 0 24 24" fill="currentColor"><path d="M7 3h10a2 2 0 0 1 2 2v2H5V5a2 2 0 0 1 2-2zm-2 5h14v10a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V8zm4 3v6h2v-6H9zm4 0v6h2v-6h-2z"/></svg></div><div><p class="text-[9px] font-bold uppercase tracking-wider text-slate-400">FILTROS</p><p class="text-xs font-extrabold text-white">${doneFilters}</p></div></div>` : ''}
+                        </div>
+                        ${s.notes ? `<p class="text-xs text-slate-300 leading-relaxed pt-1">💬 ${s.notes}</p>` : ''}
+                        ${extrasHTML}
+                        ${!s.isExtraOnly ? `<p class="text-xs font-bold text-red-400 pt-1">→ Próximo: ${s.nextKm.toLocaleString('es-AR')} km · ${formatDate(s.nextDate)}</p>` : ''}
+                    </div>`;
+            }).join('');
+        }
+function openQrModal(plate) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v) return;
+            const lastOilSrv = v.services.find(s => !s.isExtraOnly) || v.services[0];
+            const extraInfo = [v.year].filter(Boolean).join(' ');
+            currentShareUrl = `${window.location.origin}${window.location.pathname}?patente=${encodeURIComponent(plate)}`;
+
+            document.getElementById('stickerWorkshopName').innerText = config.name.toUpperCase();
+            document.getElementById('qrPlateTitle').innerText = plate;
+            document.getElementById('qrModelTitle').innerText = extraInfo ? `${v.model} ${extraInfo}` : v.model;
+            document.getElementById('stickerNextKm').innerText = `${lastOilSrv.nextKm.toLocaleString('es-AR')} km`;
+            document.getElementById('stickerNextDate').innerText = `o ${formatDate(lastOilSrv.nextDate)}`;
+            document.getElementById('btnOpenPublicLink').href = currentShareUrl;
+
+            const qrContainer = document.getElementById('qrcodeContainer');
+            qrContainer.innerHTML = '';
+            new QRCode(qrContainer, { text: currentShareUrl, width: 132, height: 132 });
+            openModal('modalQrShare');
+            lucide.createIcons();
+        }
+
+        function copyPublicLink() { navigator.clipboard.writeText(currentShareUrl); alert('¡Link copiado!'); }
+
+        async function saveService(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSaveService');
+            btn.disabled = true; btn.innerText = 'Guardando...';
+            const plate = document.getElementById('fPlate').value.toUpperCase().trim();
+            const selectedItems = Array.from(document.querySelectorAll('.filter-check:checked')).map(cb => ({ label: cb.value, type: 'done' }));
+            const habState = document.getElementById('btnHabitaculo').getAttribute('data-state');
+            if (habState === 'checked') selectedItems.push({ label: 'Filtro Habitáculo', type: 'done' });
+            if (habState === 'na') selectedItems.push({ label: 'Habitáculo: No aplica', type: 'na' });
+
+            const cleanExtras = selectedExtras.new.filter(ex => ex.name.trim() !== '').map(ex => ({ name: ex.name.trim(), detail: (ex.detail || '').trim() }));
+
+            const newService = {
+                date: document.getElementById('fDate').value,
+                nextDate: document.getElementById('fNextDate').value,
+                km: parseInt(document.getElementById('fKm').value),
+                nextKm: parseInt(document.getElementById('fNextKm').value),
+                oil: document.getElementById('fOil').value.trim(),
+                items: selectedItems,
+                extras: cleanExtras,
+                notes: document.getElementById('fNotes').value.trim()
+            };
+
+            const existing = vehicles.find(v => v.plate === plate);
+            const updatedServices = existing ? [newService, ...existing.services] : [newService];
+            const finalPhoto = currentPhotoBase64 || (existing ? existing.photo : '');
+
+            const { error } = await sb.from('vehiculos').upsert({
+                plate: plate,
+                model: document.getElementById('fModel').value.trim(),
+                year: document.getElementById('fYear').value.trim(),
+                engine: document.getElementById('fEngine').value.trim(),
+                owner: document.getElementById('fOwner').value.trim(),
+                phone: document.getElementById('fPhone').value.trim(),
+                photo: finalPhoto,
+                services: updatedServices,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'plate' });
+
+            btn.disabled = false; btn.innerText = 'Guardar en Nube';
+            if (error) alert('Error al guardar: ' + error.message);
+            else { closeModal('modalService'); await fetchVehicles(); }
+        }
+
+        function openQuickExtraModal(plate) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v) return;
+            const last = v.services[0] || {};
+            document.getElementById('qePlate').value = plate;
+            document.getElementById('qeSubtitle').innerText = `${v.plate} · ${v.model} (${v.owner})`;
+            document.getElementById('qeDate').value = new Date().toISOString().split('T')[0];
+            document.getElementById('qeKm').value = last.km || '';
+            selectedExtras.quick = [];
+            renderExtrasUI('quick');
+            openModal('modalQuickExtra');
+        }
+
+        async function saveQuickExtras(e) {
+            e.preventDefault();
+            const cleanExtras = selectedExtras.quick.filter(ex => ex.name.trim() !== '').map(ex => ({ name: ex.name.trim(), detail: (ex.detail || '').trim() }));
+            if (cleanExtras.length === 0) { alert('Seleccioná o escribí al menos un servicio adicional.'); return; }
+
+            const btn = document.getElementById('btnSaveQuickExtra');
+            btn.disabled = true; btn.innerText = 'Guardando...';
+            const plate = document.getElementById('qePlate').value;
+            const v = vehicles.find(item => item.plate === plate);
+            const lastOilSrv = v.services.find(s => !s.isExtraOnly) || v.services[0];
+
+            const newExtraRecord = {
+                isExtraOnly: true,
+                date: document.getElementById('qeDate').value,
+                nextDate: lastOilSrv.nextDate,
+                km: parseInt(document.getElementById('qeKm').value),
+                nextKm: lastOilSrv.nextKm,
+                oil: '',
+                items: [],
+                extras: cleanExtras,
+                notes: ''
+            };
+
+            const { error } = await sb.from('vehiculos').update({
+                services: [newExtraRecord, ...v.services],
+                updated_at: new Date().toISOString()
+            }).eq('id', v.id);
+
+            btn.disabled = false; btn.innerText = 'Guardar Trabajos';
+            if (error) alert('Error al guardar: ' + error.message);
+            else { closeModal('modalQuickExtra'); await fetchVehicles(); }
+        }
+function openRepeatServiceModal(plate) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v) return;
+            openNewServiceModal();
+            document.getElementById('fPlate').value = v.plate;
+            document.getElementById('fModel').value = v.model;
+            document.getElementById('fYear').value = v.year || '';
+            document.getElementById('fEngine').value = v.engine || '';
+            document.getElementById('fOwner').value = v.owner;
+            document.getElementById('fPhone').value = v.phone;
+            if (v.photo) { const prev = document.getElementById('fPhotoPreview'); prev.src = v.photo; prev.classList.remove('hidden'); }
+            const lastOilSrv = v.services.find(s => !s.isExtraOnly);
+            if (lastOilSrv && lastOilSrv.oil) document.getElementById('fOil').value = lastOilSrv.oil;
+        }
+
+        function openEditVehicleModal(plate) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v) return;
+            editPhotoBase64 = v.photo || "";
+            document.getElementById('eId').value = v.id;
+            document.getElementById('ePlate').value = v.plate;
+            document.getElementById('eModel').value = v.model;
+            document.getElementById('eYear').value = v.year || '';
+            document.getElementById('eEngine').value = v.engine || '';
+            document.getElementById('eOwner').value = v.owner;
+            document.getElementById('ePhone').value = v.phone;
+            const prev = document.getElementById('ePhotoPreview');
+            if (editPhotoBase64) { prev.src = editPhotoBase64; prev.classList.remove('hidden'); }
+            else { prev.classList.add('hidden'); }
+            openModal('modalEdit');
+            lucide.createIcons();
+        }
+
+        async function updateVehicleData(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnUpdateVehicle');
+            btn.disabled = true; btn.innerText = 'Guardando...';
+            const id = parseInt(document.getElementById('eId').value);
+            const { error } = await sb.from('vehiculos').update({
+                plate: document.getElementById('ePlate').value.toUpperCase().trim(),
+                model: document.getElementById('eModel').value.trim(),
+                year: document.getElementById('eYear').value.trim(),
+                engine: document.getElementById('eEngine').value.trim(),
+                owner: document.getElementById('eOwner').value.trim(),
+                phone: document.getElementById('ePhone').value.trim(),
+                photo: editPhotoBase64,
+                updated_at: new Date().toISOString()
+            }).eq('id', id);
+            btn.disabled = false; btn.innerText = 'Guardar Cambios';
+            if (error) alert('Error al actualizar: ' + error.message);
+            else { closeModal('modalEdit'); await fetchVehicles(); }
+        }
+
+        async function deleteVehicle() {
+            const id = parseInt(document.getElementById('eId').value);
+            if (!confirm('¿Seguro que querés eliminar este vehículo y todo su historial?')) return;
+            const { error } = await sb.from('vehiculos').delete().eq('id', id);
+            if (error) alert('Error al eliminar: ' + error.message);
+            else { closeModal('modalEdit'); await fetchVehicles(); }
+        }
+
+        function openEditHistoryModal(plate, idx) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v || !v.services[idx]) return;
+            const s = v.services[idx];
+            document.getElementById('ehPlate').value = plate;
+            document.getElementById('ehIndex').value = idx;
+            document.getElementById('ehKm').value = s.km;
+            document.getElementById('ehNextKm').value = s.nextKm;
+            document.getElementById('ehDate').value = s.date;
+            document.getElementById('ehNextDate').value = s.nextDate;
+            document.getElementById('ehOil').value = s.oil || '';
+            document.getElementById('ehItems').value = (s.items || []).map(i => i.label).join(', ');
+            document.getElementById('ehNotes').value = s.notes || '';
+            openModal('modalEditHistory');
+        }
+
+        async function saveEditedHistoryItem(e) {
+            e.preventDefault();
+            const btn = document.getElementById('btnSaveHistoryEdit');
+            btn.disabled = true; btn.innerText = 'Guardando...';
+            const plate = document.getElementById('ehPlate').value;
+            const idx = parseInt(document.getElementById('ehIndex').value);
+            const v = vehicles.find(item => item.plate === plate);
+            const updatedServices = [...v.services];
+            const parsedItems = document.getElementById('ehItems').value.split(',').map(t => t.trim()).filter(Boolean).map(label => ({ label, type: label.toLowerCase().includes('no aplica') ? 'na' : 'done' }));
+            updatedServices[idx] = { ...updatedServices[idx], date: document.getElementById('ehDate').value, nextDate: document.getElementById('ehNextDate').value, km: parseInt(document.getElementById('ehKm').value), nextKm: parseInt(document.getElementById('ehNextKm').value), oil: document.getElementById('ehOil').value.trim(), items: parsedItems, notes: document.getElementById('ehNotes').value.trim() };
+            const { error } = await sb.from('vehiculos').update({ services: updatedServices, updated_at: new Date().toISOString() }).eq('id', v.id);
+            btn.disabled = false; btn.innerText = 'Guardar Cambios';
+            if (error) alert('Error al actualizar: ' + error.message);
+            else { closeModal('modalEditHistory'); await fetchVehicles(); }
+        }
+
+        async function deleteHistoryItem(plate, idx) {
+            const v = vehicles.find(item => item.plate === plate);
+            if (!v || v.services.length <= 1) { alert('Este es el único registro. Para borrar toda la ficha usá "Auto" -> "Eliminar vehículo".'); return; }
+            if (!confirm('¿Seguro que querés eliminar este registro del historial?')) return;
+            const updatedServices = v.services.filter((_, i) => i !== idx);
+            const { error } = await sb.from('vehiculos').update({ services: updatedServices, updated_at: new Date().toISOString() }).eq('id', v.id);
+            if (!error) await fetchVehicles();
+        }
+
+        async function saveConfig(e) {
+            e.preventDefault();
+            const updated = { id: 1, name: document.getElementById('cName').value.trim(), phone: document.getElementById('cPhone').value.trim(), color: document.getElementById('cColor').value, pin: document.getElementById('cPin').value.trim() };
+            const { error } = await sb.from('taller_config').upsert(updated);
+            if (error) alert('Error al guardar: ' + error.message);
+            else { config = updated; applyConfig(); closeModal('modalConfig'); renderVehicles(); alert('¡Guardado!'); }
+        }
+
+        function toggleHabitaculo() { const states = ['none', 'checked', 'na']; const btn = document.getElementById('btnHabitaculo'); setHabitaculoState(states[(states.indexOf(btn.getAttribute('data-state')) + 1) % 3]); }
+        function setHabitaculoState(state) {
+            const btn = document.getElementById('btnHabitaculo'); btn.setAttribute('data-state', state);
+            btn.className = "w-full flex items-center justify-center gap-1.5 p-2 border rounded-lg cursor-pointer text-xs select-none transition ";
+            if (state === 'checked') { btn.className += "bg-blue-50 border-blue-600 text-blue-700 font-semibold"; btn.innerHTML = '✓ Filtro Habitáculo'; }
+            else if (state === 'na') { btn.className += "bg-slate-200 border-slate-400 text-slate-600 font-semibold"; btn.innerHTML = '— No aplica'; }
+            else { btn.className += "border-slate-300 text-slate-700 hover:bg-slate-50"; btn.innerHTML = 'Filtro Habitáculo'; }
+        }
+        function getStatus(nextDateStr) {
+            const diffDays = Math.ceil((new Date(nextDateStr + "T00:00:00") - new Date()) / (1000 * 60 * 60 * 24));
+            if (diffDays < 0) return { code: 'expired', label: 'Vencido', badge: 'bg-red-100 text-red-700 border-red-200' };
+            if (diffDays <= 30) return { code: 'warning', label: 'Por vencer', badge: 'bg-amber-100 text-amber-700 border-amber-200' };
+            return { code: 'ok', label: 'Al día', badge: 'bg-emerald-100 text-emerald-700 border-emerald-200' };
+        }
+        function formatDate(d) { const [y, m, day] = d.split('-'); return `${day}/${m}/${y}`; }
+        function openNewServiceModal() { document.getElementById('serviceForm').reset(); currentPhotoBase64 = ""; document.getElementById('fPhotoPreview').classList.add('hidden'); document.getElementById('chkAceite').checked = true; setHabitaculoState('none'); selectedExtras.new = []; renderExtrasUI('new'); document.getElementById('fDate').value = new Date().toISOString().split('T')[0]; calcNextDate(); openModal('modalService'); }
+        function calcNextKm() { const km = parseInt(document.getElementById('fKm').value); if (!isNaN(km)) document.getElementById('fNextKm').value = km + 10000; }
+        function calcNextDate() { const dStr = document.getElementById('fDate').value; if (dStr) { const d = new Date(dStr + "T00:00:00"); d.setFullYear(d.getFullYear() + 1); document.getElementById('fNextDate').value = d.toISOString().split('T')[0]; } }
+        function switchTab(tab) { document.getElementById('view-vehiculos').classList.toggle('hidden', tab !== 'vehiculos'); document.getElementById('view-recordatorios').classList.toggle('hidden', tab !== 'recordatorios'); document.getElementById('tab-vehiculos').classList.toggle('tab-active', tab === 'vehiculos'); document.getElementById('tab-recordatorios').classList.toggle('tab-active', tab === 'recordatorios'); }
+        function openModal(id) { document.getElementById(id).classList.remove('hidden'); }
+function closeModal(id) { document.getElementById(id).classList.add('hidden'); }
+
+        if ('serviceWorker' in navigator) { navigator.serviceWorker.register('sw.js'); }
+        init();
+    </script>
+</body>
+</html>
