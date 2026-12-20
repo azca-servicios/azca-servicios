@@ -375,8 +375,12 @@
                 </div>
 
                 <div>
-                    <label class="block font-semibold mb-1">Observaciones (visible al cliente)</label>
+                    <label class="block font-semibold mb-1">Observaciones (visible al cliente)</label> 
                     <textarea id="fNotes" rows="2" placeholder="Novedades, recomendaciones..." class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+<div class="bg-amber-50 border border-amber-200 p-3 rounded-xl">
+                    <label class="block font-semibold text-amber-900 mb-1">🔒 Notas internas del taller (solo las ves vos)</label>
+                    <textarea id="fInternalNotes" rows="2" placeholder="Ej: Código filtro aceite W712/95, filtro aire C27009..." class="w-full p-2 border border-amber-300 rounded-lg bg-white text-xs"></textarea>
                 </div>
                 <div class="pt-2 flex gap-2 justify-end">
                     <button type="button" onclick="closeModal('modalService')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
@@ -518,9 +522,9 @@
 
     <!-- MODAL EDITAR UN SERVICE DEL HISTORIAL -->
     <div id="modalEditHistory" class="fixed inset-0 bg-black/60 z-50 hidden flex items-center justify-center p-4 overflow-y-auto">
-        <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl my-8">
+        <div class="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl my-8 max-h-[90vh] overflow-y-auto">
             <div class="flex justify-between items-center border-b pb-3 mb-4">
-                <h2 class="font-bold text-lg">Editar Service del Historial</h2>
+                <h2 class="font-bold text-lg">Editar Registro del Historial</h2>
                 <button onclick="closeModal('modalEditHistory')" class="text-slate-400 hover:text-slate-600"><i data-lucide="x" class="w-6 h-6"></i></button>
             </div>
             <form onsubmit="saveEditedHistoryItem(event)" class="space-y-3 text-sm">
@@ -538,7 +542,8 @@
                 </div>
                 <div class="grid grid-cols-2 gap-3">
                     <div>
-                        <label class="block font-semibold mb-1">Fecha Service *</label><input type="date" id="ehDate" required class="w-full p-2 border rounded-lg">
+                        <label class="block font-semibold mb-1">Fecha Service *</label>
+                        <input type="date" id="ehDate" required class="w-full p-2 border rounded-lg">
                     </div>
                     <div>
                         <label class="block font-semibold mb-1">Próxima Fecha *</label>
@@ -553,9 +558,24 @@
                     <label class="block font-semibold mb-1">Filtros / Fluidos (separados por coma)</label>
                     <input type="text" id="ehItems" class="w-full p-2 border rounded-lg">
                 </div>
+
+                <!-- SERVICIOS ADICIONALES EDITABLES EN EL HISTORIAL -->
+                <div class="bg-slate-900 text-slate-100 p-3.5 rounded-2xl space-y-3">
+                    <p class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Servicios Adicionales (editar, agregar o quitar)</p>
+                    <div id="editExtrasGrid" class="grid grid-cols-2 gap-2"></div>
+                    <div id="editSelectedExtrasList" class="space-y-2"></div>
+                    <button type="button" onclick="addCustomExtra('edit')" class="w-full py-2 border border-slate-700 hover:bg-slate-800 rounded-xl text-xs font-semibold text-slate-300 transition">
+                        + Agregar servicio extra personalizado
+                    </button>
+                </div>
+
                 <div>
-                    <label class="block font-semibold mb-1">Observaciones</label>
+                    <label class="block font-semibold mb-1">Observaciones (visible al cliente)</label>
                     <textarea id="ehNotes" rows="2" class="w-full p-2 border rounded-lg"></textarea>
+                </div>
+                <div class="bg-amber-50 border border-amber-200 p-3 rounded-xl">
+                    <label class="block font-semibold text-amber-900 mb-1">🔒 Notas internas del taller (solo las ves vos)</label>
+                    <textarea id="ehInternalNotes" rows="2" placeholder="Ej: Código filtro aceite, repuestos usados..." class="w-full p-2 border border-amber-300 rounded-lg bg-white text-xs"></textarea>
                 </div>
                 <div class="pt-3 flex justify-end gap-2 border-t">
                     <button type="button" onclick="closeModal('modalEditHistory')" class="px-4 py-2 border rounded-xl font-medium">Cancelar</button>
@@ -624,7 +644,7 @@
             { id: 'aireacond', name: 'Aire acondicionado', icon: '<svg class="w-5 h-5 text-blue-300" viewBox="0 0 24 24" fill="currentColor"><path d="M11 2h2v5.17l3.24-3.24 1.42 1.42L13 10v2h2l4.65-4.65 1.42 1.42L17.83 12l3.24 3.24-1.42 1.42L15 12h-2v2l4.65 4.65-1.42 1.42L13 16.83V22h-2v-5.17l-3.24 3.24-1.42-1.42L11 14v-2H9l-4.65 4.65-1.42-1.42L6.17 12 2.93 8.76l1.42-1.42L9 12h2v-2L6.35 5.35l1.42-1.42L11 7.17V2z"/></svg>' }
         ];
 
-        let selectedExtras = { new: [], quick: [] };
+        let selectedExtras = { new: [], quick: [], edit: [] };
 
         function renderExtrasUI(mode) {
             const grid = document.getElementById(mode + 'ExtrasGrid');
@@ -811,14 +831,20 @@
             document.getElementById('pubCardHistoryCount').innerText = `${v.services.length} ${v.services.length === 1 ? 'registro' : 'registros'}`;
 
             // Servicios adicionales destacados en pestaña Resumen
-            const allExtras = v.services.flatMap(s => (s.extras || []).map(ex => ({ ...ex, date: s.date })));
-            if (allExtras.length > 0) {
+            // Servicios adicionales solo del último service (los anteriores quedan en Historial)
+            const lastOilIndex = v.services.findIndex(s => !s.isExtraOnly);
+            const recentServices = lastOilIndex >= 0 ? v.services.slice(0, lastOilIndex + 1) : [last];
+            const latestExtras = recentServices.flatMap(s => (s.extras || []).map(ex => ({ ...ex, date: s.date })));
+
+            if (latestExtras.length > 0) {
                 document.getElementById('pubResumenExtrasCard').classList.remove('hidden');
-                document.getElementById('pubResumenExtrasList').innerHTML = allExtras.slice(0, 6).map(ex => `
+                document.getElementById('pubResumenExtrasList').innerHTML = latestExtras.map(ex => `
                     <div class="flex items-start gap-2 text-xs">
                         <span class="text-red-400 font-bold mt-0.5">✓</span>
-                        <div><strong class="text-white">${ex.name}</strong>${ex.detail ? ` <span class="text-slate-400">— ${ex.detail}</span>` : ''} <span class="text-[10px] text-slate-500">(${formatDate(ex.date)})</span></div>
+                        <div><strong class="text-white">${ex.name}</strong>${ex.detail ? ` <span class="text-slate-400">— ${ex.detail}</span>` : ''}</div>
                     </div>`).join('');
+            } else {
+                document.getElementById('pubResumenExtrasCard').classList.add('hidden');
             }
 
             const diffDays = Math.ceil((new Date(lastOilSrv.nextDate + "T00:00:00") - new Date()) / (1000 * 60 * 60 * 24));
@@ -865,20 +891,24 @@ function applyConfig() {
                 const subInfo = [v.year, v.engine].filter(Boolean).join(' · ');
 
                 const historyItemsHTML = v.services.map((s, idx) => {
-                    const extrasTag = (s.extras && s.extras.length > 0) ? ` · <span class="text-red-600 font-semibold">+${s.extras.length} adicional(es)</span>` : '';
-                    return `
-                    <div class="flex items-center justify-between bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
-                        <div>
-                            <span class="font-bold text-slate-700">${formatDate(s.date)}</span> · 
-                            <span class="font-semibold text-blue-700">${s.km.toLocaleString('es-AR')} km</span>
-                            ${s.oil ? `<span class="text-slate-500"> · ${s.oil}</span>` : ''}${extrasTag}
-                        </div>
-                        <div class="flex items-center gap-1 shrink-0">
-                            <button onclick="openEditHistoryModal('${v.plate}', ${idx})" title="Editar" class="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
-                            <button onclick="deleteHistoryItem('${v.plate}', ${idx})" title="Eliminar" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
-                        </div>
-                    </div>`;
-                }).join('');
+                 const extrasTag = (s.extras && s.extras.length > 0) ? ` · <span class="text-red-600 font-semibold">+${s.extras.length} adicional(es)</span>` : '';
+                 const internalTag = s.internalNotes ? `<p class="text-[11px] text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 mt-1">🔒 <strong>Nota interna:</strong> ${s.internalNotes}</p>` : '';
+                 return `
+                 <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 text-xs">
+                     <div class="flex items-center justify-between">
+                         <div>
+                             <span class="font-bold text-slate-700">${formatDate(s.date)}</span> · 
+                             <span class="font-semibold text-blue-700">${s.km.toLocaleString('es-AR')} km</span>
+                             ${s.oil ? `<span class="text-slate-500"> · ${s.oil}</span>` : ''}${extrasTag}
+                         </div>
+                         <div class="flex items-center gap-1 shrink-0">
+                             <button onclick="openEditHistoryModal('${v.plate}', ${idx})" title="Editar" class="p-1.5 text-amber-700 hover:bg-amber-100 rounded-lg transition"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                             <button onclick="deleteHistoryItem('${v.plate}', ${idx})" title="Eliminar" class="p-1.5 text-red-600 hover:bg-red-100 rounded-lg transition"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                         </div>
+                     </div>
+                     ${internalTag}
+                 </div>`;
+             }).join('');
 
                 const cardHTML = `
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 space-y-3">
@@ -1015,7 +1045,8 @@ function openQrModal(plate) {
                 oil: document.getElementById('fOil').value.trim(),
                 items: selectedItems,
                 extras: cleanExtras,
-                notes: document.getElementById('fNotes').value.trim()
+                notes: document.getElementById('fNotes').value.trim(),
+internalNotes: document.getElementById('fInternalNotes').value.trim()
             };
 
             const existing = vehicles.find(v => v.plate === plate);
@@ -1158,6 +1189,10 @@ function openRepeatServiceModal(plate) {
             document.getElementById('ehOil').value = s.oil || '';
             document.getElementById('ehItems').value = (s.items || []).map(i => i.label).join(', ');
             document.getElementById('ehNotes').value = s.notes || '';
+            document.getElementById('ehInternalNotes').value = s.internalNotes || '';
+
+            selectedExtras.edit = (s.extras || []).map(ex => ({ name: ex.name, detail: ex.detail || '' }));
+            renderExtrasUI('edit');
             openModal('modalEditHistory');
         }
 
@@ -1170,7 +1205,20 @@ function openRepeatServiceModal(plate) {
             const v = vehicles.find(item => item.plate === plate);
             const updatedServices = [...v.services];
             const parsedItems = document.getElementById('ehItems').value.split(',').map(t => t.trim()).filter(Boolean).map(label => ({ label, type: label.toLowerCase().includes('no aplica') ? 'na' : 'done' }));
-            updatedServices[idx] = { ...updatedServices[idx], date: document.getElementById('ehDate').value, nextDate: document.getElementById('ehNextDate').value, km: parseInt(document.getElementById('ehKm').value), nextKm: parseInt(document.getElementById('ehNextKm').value), oil: document.getElementById('ehOil').value.trim(), items: parsedItems, notes: document.getElementById('ehNotes').value.trim() };
+            const cleanExtras = selectedExtras.edit.filter(ex => ex.name.trim() !== '').map(ex => ({ name: ex.name.trim(), detail: (ex.detail || '').trim() }));
+
+            updatedServices[idx] = {
+                ...updatedServices[idx],
+                date: document.getElementById('ehDate').value,
+                nextDate: document.getElementById('ehNextDate').value,
+                km: parseInt(document.getElementById('ehKm').value),
+                nextKm: parseInt(document.getElementById('ehNextKm').value),
+                oil: document.getElementById('ehOil').value.trim(),
+                items: parsedItems,
+                extras: cleanExtras,
+                notes: document.getElementById('ehNotes').value.trim(),
+                internalNotes: document.getElementById('ehInternalNotes').value.trim()
+            };
             const { error } = await sb.from('vehiculos').update({ services: updatedServices, updated_at: new Date().toISOString() }).eq('id', v.id);
             btn.disabled = false; btn.innerText = 'Guardar Cambios';
             if (error) alert('Error al actualizar: ' + error.message);
